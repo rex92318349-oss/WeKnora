@@ -34,8 +34,14 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path C:\sqlite-inc | Out-Null
-          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/sqlite/sqlite/master/src/sqlite3.h" -OutFile "C:\sqlite-inc\sqlite3.h"
-          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/sqlite/sqlite/master/src/sqlite3ext.h" -OutFile "C:\sqlite-inc\sqlite3ext.h"
+          $zip = "$env:RUNNER_TEMP\sqlite-amalgamation.zip"
+          Invoke-WebRequest -Uri "https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\sqlite-amal" -Force
+          $hdr = Get-ChildItem -Path "$env:RUNNER_TEMP\sqlite-amal" -Recurse -Filter sqlite3.h | Select-Object -First 1
+          $ext = Get-ChildItem -Path "$env:RUNNER_TEMP\sqlite-amal" -Recurse -Filter sqlite3ext.h | Select-Object -First 1
+          if (-not $hdr -or -not $ext) { throw "sqlite3.h or sqlite3ext.h not found in amalgamation" }
+          Copy-Item $hdr.FullName "C:\sqlite-inc\sqlite3.h"
+          Copy-Item $ext.FullName "C:\sqlite-inc\sqlite3ext.h"
           Get-ChildItem C:\sqlite-inc
           "CGO_CFLAGS=-IC:/sqlite-inc" | Out-File -FilePath $env:GITHUB_ENV -Append
 
