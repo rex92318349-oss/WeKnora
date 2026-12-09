@@ -30,6 +30,15 @@ jobs:
         shell: pwsh
         run: choco install mingw -y --no-progress
 
+      - name: Provide SQLite headers (Windows MinGW lacks sqlite3.h)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\sqlite-inc | Out-Null
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/sqlite/sqlite/master/src/sqlite3.h" -OutFile "C:\sqlite-inc\sqlite3.h"
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/sqlite/sqlite/master/src/sqlite3ext.h" -OutFile "C:\sqlite-inc\sqlite3ext.h"
+          Get-ChildItem C:\sqlite-inc
+          "CGO_CFLAGS=-IC:/sqlite-inc" | Out-File -FilePath $env:GITHUB_ENV -Append
+
       - name: Verify gcc
         shell: bash
         run: gcc --version
@@ -51,7 +60,8 @@ jobs:
         shell: bash
         run: |
           export EDITION=lite
-          export CGO_CFLAGS="-Wno-deprecated-declarations"
+          export CGO_CFLAGS="$CGO_CFLAGS -Wno-deprecated-declarations"
+          echo "CGO_CFLAGS=$CGO_CFLAGS"
           go build -tags "sqlite_fts5" -ldflags="-w -s" -o WeKnora-lite.exe ./cmd/server
 
       - name: Stage package
