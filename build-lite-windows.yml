@@ -1,0 +1,79 @@
+name: Build Lite Windows exe
+
+on:
+  workflow_dispatch:
+
+env:
+  GO_VERSION: "1.26"
+  NODE_VERSION: "22"
+
+jobs:
+  build-lite-windows:
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install MinGW-w64 (gcc for CGO)
+        shell: pwsh
+        run: choco install mingw -y --no-progress
+
+      - name: Verify gcc
+        shell: bash
+        run: gcc --version
+
+      - name: Build frontend
+        working-directory: frontend
+        shell: bash
+        run: |
+          npm ci
+          npm run build
+
+      - name: Stage web assets
+        shell: bash
+        run: |
+          mkdir -p web
+          cp -r frontend/dist/* web/
+
+      - name: Build Lite binary
+        shell: bash
+        run: |
+          export EDITION=lite
+          export CGO_CFLAGS="-Wno-deprecated-declarations"
+          go build -tags "sqlite_fts5" -ldflags="-w -s" -o WeKnora-lite.exe ./cmd/server
+
+      - name: Stage package
+        shell: bash
+        run: |
+          PKG=WeKnora-lite-windows
+          mkdir -p "$PKG/web" "$PKG/migrations/sqlite"
+          cp WeKnora-lite.exe "$PKG/"
+          cp -r web/* "$PKG/web/"
+          cp .env.lite.example "$PKG/.env.lite.example"
+          cp docs/LITE.md "$PKG/README.md"
+          if [ -d config ]; then cp -r config "$PKG/config"; fi
+          if [ -d migrations/sqlite ]; then cp -r migrations/sqlite/* "$PKG/migrations/sqlite/"; fi
+
+      - name: Zip package
+        shell: pwsh
+        run: |
+          & "C:\Program Files\7-Zip\7z.exe" a -r WeKnora-lite-windows.zip WeKnora-lite-windows\
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WeKnora-lite-windows
+          path: WeKnora-lite-windows.zip
+          retention-days: 7
